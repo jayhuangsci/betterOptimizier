@@ -1,4 +1,5 @@
 # ECE 659 Take-Home Final Exam
+
 ## Coherent Smart-City IoT Sensor Network for Environmental Monitoring and Event Awareness
 
 ## 1. Overall Design Strategy
@@ -50,23 +51,23 @@ flowchart TB
 
 ### Layer 1: Local Observation Modeling
 
-**Role.** Convert raw heterogeneous outputs into uncertainty-aware observations.  
+**Role.** Convert raw heterogeneous outputs into uncertainty-aware observations.
 **Inputs -> outputs.** Temperature, humidity, gas, pollution, smoke, traffic features, timestamps, location estimates, and health metadata are converted into tuples containing value or event score, timestamp, location or location confidence region, uncertainty, and provenance.  
-**Techniques and rationale.** Bayesian observation models, covariance or confidence intervals, lightweight event posterior scores, bounded time synchronization, and localization confidence modeling are placed here because only this layer directly sees calibration state, hardware noise, and metadata quality. In course terms, time synchronization and localization are not auxiliary metadata: they are prerequisites for valid fusion, because clock error can create false causality or wrong event ordering, while localization error maps evidence to the wrong spatial cell, graph node, or region.  
+**Techniques and rationale.** Bayesian observation models, covariance or confidence intervals, lightweight event posterior scores, RBS- or TPSN-style bounded time synchronization, and anchor-assisted localization confidence modeling using RSSI, TOA, TDOA, or AOA with trilateration or multilateration are placed here because only this layer directly sees calibration state, hardware noise, and metadata quality. In course terms, time synchronization and localization are not auxiliary metadata: they are prerequisites for valid fusion, because clock error can create false causality or wrong event ordering, while localization error maps evidence to the wrong spatial cell, graph node, or region.  
 **Assumptions / failure.** Clock and location errors are bounded; a biased but overconfident sensor can still distort later fusion if uncertainty is misreported.
 
 ### Layer 2: Neighborhood Fusion and Edge Summarization
 
 **Role.** Fuse nearby observations, reduce redundancy, and provide low-latency local awareness.  
 **Inputs -> outputs.** Layer 1 tuples, peer messages, trust priors, and neighborhood topology are turned into fused local estimates, event beliefs, conflict indicators, missing-node masks, compressed summaries, and urgent alerts.  
-**Techniques and rationale.** Trust-weighted Bayesian fusion fits continuous variables; Dempster-Shafer fusion fits heterogeneous event evidence because detectors often provide incomplete support and explicit ignorance; local consensus, event-triggered reporting, and adaptive duty cycling reduce communication load before infrastructure is used.  
+**Techniques and rationale.** Trust-weighted Bayesian fusion fits continuous variables; Dempster-Shafer fusion fits heterogeneous event evidence because detectors often provide incomplete support and explicit ignorance; local consensus, event-triggered reporting, adaptive duty cycling, and Q-digest-style hierarchical summaries reduce communication load before infrastructure is used.  
 **Assumptions / failure.** Short-range communication is usually cheaper than carrier uplink; overly aggressive local summarization can suppress sparse but real events.
 
 ### Layer 3: Regional Spatio-Temporal State Estimation
 
 **Role.** Estimate hidden regional state and reconstruct continuous spatio-temporal fields.  
 **Inputs -> outputs.** Local fused summaries, trust weights, conflict metrics, dropout masks, and regional topology are converted into posterior state vectors, uncertainty maps, reconstructed fields, event trajectories, and rapid-change indicators.  
-**Techniques and rationale.** State-space models are required because the city state is hidden; Kalman filtering suits smooth latent fields, particle filtering suits nonlinear or abrupt events, switching dynamics separate normal and event regimes, and GP, kriging, or graph signal processing exploit spatial dependence while quantifying uncertainty at unobserved locations. In a graph-signal view, low-frequency components encode smooth city-scale trends, whereas high-frequency components capture localized discontinuities and anomalies.  
+**Techniques and rationale.** State-space models are required because the city state is hidden; Kalman filtering suits smooth latent fields, particle filtering suits nonlinear or abrupt events, and switching HMM-style dynamics separate normal and event regimes. For spatial reconstruction, Gaussian-process regression, kriging, graph Laplacian regularization, graph Fourier transform reasoning, and graph signal processing exploit spatial dependence while quantifying uncertainty at unobserved locations. In a graph-signal view, low-frequency components encode smooth city-scale trends, whereas high-frequency components capture localized discontinuities and anomalies.  
 **Assumptions / failure.** Regional fog nodes can buffer incomplete updates; model mismatch can oversmooth plumes or miss corridor effects.
 
 ### Layer 4: City Analytics and Visualization
@@ -80,7 +81,7 @@ flowchart TB
 
 **Role.** Protect integrity, adapt sensing and routing, and keep the network useful under failures and resource constraints.  
 **Inputs -> outputs.** Conflict statistics, innovation residuals, packet loss, battery state, authentication results, and node behavior history produce trust weights, suspicion flags, duty-cycle updates, reporting thresholds, and bandwidth priorities.  
-**Techniques and rationale.** Trust scoring, redundancy checks, cross-modal consistency validation, cryptographic provenance, gateway bridging, lightweight CoAP-style constrained messaging, MQTT-style publish/subscribe uplink, and hierarchical communication control belong here because authentication proves origin but not physical truth, while routing and reporting must adapt to congestion, energy, and urgency. The communication logic is that constrained local devices should use lightweight exchanges, gateways should bridge local sensing domains to infrastructure-assisted services, and edge processing should complement rather than duplicate the cloud.  
+**Techniques and rationale.** Trust scoring, redundancy checks, cross-modal consistency validation, cryptographic provenance and integrity protection, gateway bridging, lightweight CoAP-style constrained messaging, MQTT-style publish/subscribe uplink, and hierarchical communication control belong here because authentication proves origin but not physical truth, while routing and reporting must adapt to congestion, energy, and urgency. The communication logic is that constrained local devices should use lightweight exchanges, gateways should bridge local sensing domains to infrastructure-assisted services, and edge processing should complement rather than duplicate the cloud.  
 **Assumptions / failure.** Control traffic is lighter than data traffic; an authenticated but biased node remains dangerous if identity is mistaken for correctness.
 
 ## 3. Key Inter-Layer Connections
@@ -97,8 +98,8 @@ flowchart TB
 - **Uncertainty, conflict, and hidden state.** Bayesian confidence supports continuous-state estimation, Dempster-Shafer fusion preserves conflict and ignorance, and state-space estimation separates noisy observations from hidden physical state.
 - **Temporal and spatial structure.** Kalman filtering tracks smooth latent fields; particle filtering and switching dynamics capture abrupt or multimodal events; GP kriging and graph signal processing reconstruct continuous fields and exploit non-Euclidean urban dependencies. In graph-spectral terms, low-frequency content captures smooth regional background variation, whereas high-frequency content captures localized anomalies or sharp gradients.
 - **Smooth versus irregular behavior.** Background models explain normal spatio-temporal evolution, whereas anomalies are identified from residuals, change points, and regime switches rather than raw thresholds.
-- **Coverage, observability, and missing data.** Detection coverage determines whether sparse events are likely to be seen at all; estimation coverage determines whether continuous fields can be reconstructed with bounded uncertainty; k-coverage improves redundancy against node failures and adversarial behavior. Dropout is explicitly marked, prediction continues through missing periods, and posterior uncertainty widens where sensing support is weak; sparse anchor-grade nodes improve calibration and spatial observability.
-- **Energy and communication constraints.** Event-triggered reporting, adaptive duty cycling, and hierarchical edge-fog-cloud communication trade bandwidth against latency: local constrained links support fast cooperation, gateways bridge local domains to infrastructure-assisted services, CoAP-style exchanges fit constrained sensing nodes, and MQTT-style publish/subscribe fits summarized uplink, regional dissemination, and operator-facing analytics.
+- **Coverage, observability, and missing data.** Detection coverage determines whether sparse events are likely to be seen at all; estimation coverage determines whether continuous fields can be reconstructed with bounded uncertainty; k-coverage improves redundancy against node failures and adversarial behavior. Dropout is explicitly marked, prediction continues through missing periods, and posterior uncertainty widens where sensing support is weak; sparse anchor-grade nodes improve calibration and spatial observability, while graph-based reconstruction helps recover smooth fields under partial loss.
+- **Energy and communication constraints.** Event-triggered reporting, adaptive duty cycling, Q-digest-style summarization, and hierarchical edge-fog-cloud communication trade bandwidth against latency: local constrained links support fast cooperation, gateways bridge local domains to infrastructure-assisted services, CoAP-style exchanges fit constrained sensing nodes, and MQTT-style publish/subscribe fits summarized uplink, regional dissemination, and operator-facing analytics.
 - **Security and trust.** Cryptographic integrity protects provenance, but trustworthy inference requires trust scoring, redundancy, and cross-modal consistency validation.
 
 ## 5. Physical Correctness vs. System Agreement
