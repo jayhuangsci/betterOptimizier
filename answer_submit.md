@@ -12,76 +12,91 @@ The proposed system treats the smart city as a **partially observed dynamic syst
 flowchart TB
     P["Physical city processes"] --> L1
     subgraph L1["Layer 1: Local Observation Modeling"]
-        A1["Calibrated continuous readings"]
-        A2["Event evidence"]
-        A3["Time / location confidence"]
+        A1["Raw sensing -> uncertainty tuple<br/>Bayesian observation models"]
+        A2["Clock ordering for fusion<br/>TPSN bounded time sync"]
+        A3["Node localization under NLOS<br/>TDOA + Huber"]
+        A4["Output packaging<br/>value/event tuple + provenance"]
     end
-    subgraph L2["Layer 2: Neighborhood Fusion"]
-        B1["Bayesian + D-S fusion"]
-        B2["Local summaries + urgent alerts"]
+    subgraph L2["Layer 2: Neighborhood Fusion and Edge Summarization"]
+        B1["Conflict-aware nearby fusion<br/>Dempster-Shafer fusion"]
+        B2["State separation<br/>agreement + conflict + uncertainty"]
+        B3["Traffic reduction before uplink<br/>Q-digest compression"]
+        B4["Low-latency alerting<br/>event-triggered reporting"]
+        B5["Local worthy-information upload<br/>edge intelligence"]
     end
-    subgraph L3["Layer 3: Regional State Estimation"]
-        C1["Kalman + switching state model"]
-        C2["GSP field reconstruction"]
-        C3["Posterior field + uncertainty"]
+    subgraph L3["Layer 3: Regional Spatio-Temporal State Estimation"]
+        C1["Hidden regional tracking<br/>Kalman filter"]
+        C2["Normal/abnormal transition capture<br/>switching state model"]
+        C3["Neighbor-consistency reconstruction<br/>GSP"]
+        C4["Offline-node value rebuilding<br/>missing-node reconstruction"]
+        C5["Regional estimate output<br/>posterior state + uncertainty maps"]
     end
-    subgraph L4["Layer 4: City Analytics"]
-        D1["Cross-region integration"]
-        D2["Visualization"]
-        D3["Anomaly / rapid-change detection"]
+    subgraph L4["Layer 4: City Analytics and Visualization"]
+        D1["City-scale storage and analytics<br/>cloud computing + big data"]
+        D2["City-facing dissemination<br/>MQTT publish/subscribe"]
+        D3["Message importance control<br/>QoS 0 telemetry / QoS 1 alerts"]
+        D4["Localized anomaly separation<br/>low-pass graph filtering"]
+        D5["Operator-facing output<br/>visualization + anomaly regions"]
     end
-    subgraph L5["Layer 5: Trust, Security, and Control"]
-        E1["Trust scoring"]
-        E2["CoAP / MQTT gateway control"]
-        E3["Integrity / provenance checks"]
+    subgraph L5["Layer 5: Trust, Security, and Communication Control"]
+        E1["Identity and message protection<br/>authentication + integrity checks"]
+        E2["Trusted update enforcement<br/>secure boot + signed updates"]
+        E3["Device health supervision<br/>logs + watchdogs + dashboards"]
+        E4["Network behavior adaptation<br/>trust weights + adaptive policy"]
+        E5["Degraded-operation protection<br/>safe fallback mode"]
     end
 
     L1 -->|"uncertainty-aware observations"| L2
-    L2 -->|"fused beliefs, conflict, missingness"| L3
-    L3 -->|"regional posterior maps"| L4
-    L2 -.->|"urgent event path"| L4
-    L2 --> L5
-    L3 --> L5
-    L4 --> L5
-    L5 -->|"trust weights, reporting policy"| L1
-    L5 -->|"routing / aggregation policy"| L2
-    L5 -->|"re-sensing priorities"| L3
+    L2 -->|"fused local estimates + compressed summaries"| L3
+    L2 -.->|"urgent alerts"| L4
+    L3 -->|"posterior maps + uncertainty"| L4
+    L2 -->|"conflict statistics"| L5
+    L3 -->|"persistent residual mismatch"| L5
+    L4 -->|"suspicious regions feedback"| L5
+    L5 -->|"integrity / trust / safe control"| L1
+    L5 -->|"adaptive reporting + routing"| L2
+    L5 -->|"safe reduced mode"| L3
 ```
 
-### Layer 1: Local Observation Modeling
+Layer 1: Local Observation Modeling
 
-**Role.** Convert raw heterogeneous outputs into uncertainty-aware observations.
-**Inputs -> outputs.** Temperature, humidity, gas, pollution, smoke, traffic features, timestamps, location estimates, and health metadata are converted into tuples containing value or event score, timestamp, location or location confidence region, uncertainty, and provenance.  
-**Techniques and rationale.** Bayesian observation models, TPSN-style bounded time synchronization, and anchor-assisted TDOA-style multilateration with Huber-type robust estimation and explicit confidence bounds are the best fit here. Bayesian observation modeling is needed because this layer alone sees calibration state and sensor noise, so this is the right place to convert raw readings into values accompanied by calibrated uncertainty. TPSN matches the hierarchical architecture and provides bounded timing error for downstream top-down tracking. For localization, TDOA is a stronger primary choice than RSSI because RSSI is better suited to coarse localization, initialization, or fingerprinting, not precise spatial mapping. In an urban environment, non-line-of-sight effects and dense deployment make rough location unacceptable for field reconstruction and visualization. Using a Huber-type robust estimator is also preferable to plain least squares because it reduces sensitivity to NLOS outliers, while avoiding the heavier sampling-and-rejection cost of RANSAC on energy-constrained nodes. For fixed nodes, surveyed installation coordinates or anchor coordinates should still be used whenever available. In course terms, time synchronization and localization are not auxiliary metadata: they are prerequisites for valid fusion, because clock error can create false causality or wrong event ordering, while localization error maps evidence to the wrong spatial cell, graph node, or region.  
-**Assumptions / failure.** Clock and location errors are bounded; a biased but overconfident sensor can still distort later fusion if uncertainty is misreported.
+This layer Turn raw data into value’s tuple with additional infomation e.g. noise(uncertainty).
+Raw measurements as temperature, humidity, gas, pollution, smoke, traffic features, timestamps, location estimates, and health metadata are turned into tuples containing value or event score, timestamp, location or location confidence region, uncertainty, and provenance.  
+We chose Bayesian observation models, TPSN-style bounded time synchronization, and TDOA-style multilateration with explicit confidence bounds embedded here.The architecture here is hierarchical,so using TPSN time sync that gives bounded timing error to do top-down tracking.And we use TDOA-based algorithm (Huber) to localize nodes and it is better than RSSI which is not for precise location,and in urban environment,sensor net tends to be densitive. A Too rough position is not acceptable.And in the city environment,NLOS(none line of sight)appears a lot.Instead of using RANSAC,using Huber can save energy in such constraint environment,and it provides higher accurancy than LS(least square).
+The localization and time synchronization is not auxiliary data,but prerequisiteds for a accurate fusion. We track those data to prevent clock-related error that leading to wrong event order or false causality,and localization-related error that causing incorrect spatial infos. And make sure the visualization layer can rely on those datas.
+Failure:Clock error and location error are bounded.That is , a biased sensor with overconfidence can still mislead later fusion if uncertainty is not reported.
 
-### Layer 2: Neighborhood Fusion and Edge Summarization
+Layer 2: Neighborhood Fusion and Edge Summarization
 
-**Role.** Fuse nearby observations, reduce redundancy, and provide low-latency local awareness.  
-**Inputs -> outputs.** Layer 1 tuples, peer messages, trust priors, and neighborhood topology are turned into fused local estimates, event beliefs, conflict indicators, missing-node masks, compressed summaries, and urgent alerts.  
-**Techniques and rationale.** Trust-weighted Bayesian fusion is used for continuous environmental variables, and Dempster-Shafer fusion is used for heterogeneous event evidence. This is the correct separation because once Layer 1 outputs means and uncertainty bounds, Bayesian fusion is the lightest principled way to combine redundant continuous measurements; simple averaging would ignore both uncertainty and trust. Event sensing is different: smoke, traffic anomalies, and cross-modal alarms often provide partial support and explicit ignorance rather than well-calibrated likelihoods, so Dempster-Shafer fusion is preferable to forcing an artificial probability scale. Local agreement is therefore used only as a coordination mechanism, not as proof of truth. For communication, event-triggered reporting is preferred to periodic raw upload, and gateway-side Q-digest-style summarization is useful when scalar distributions must be compressed before crossing bandwidth-limited infrastructure links.  
-**Assumptions / failure.** Short-range communication is usually cheaper than carrier uplink; overly aggressive local summarization can suppress sparse but real events.
+Role:This layer fuse nearby observations,compress data, and provide low-latency local awareness.
+Inputs -> outputs: This Layer take 1 tuples, peer messages, trust priors, and neighborhood topology  into fused local estimates, event beliefs, conflict indicators, missing-node masks, compressed summaries, and urgent alerts. 
+Techniques:In large city IoT,there will be huge data production. So we need to pre-process it and compress those data into smaller dataset,but still reflex the correct state of the environment.We think Dempster-shafer fusion is a better choice than simple Bayesian fusion model,because it separate 3 different state of data:agreement,conflict and uncertainty. In city IoT,just putting a weight on every data is not efficient enough because it may lead to a Domino effect,which is error from lower layer can be magnified much larger in upper layers. Also we need Q-digest  to do compression of data to reduce traffic loads before it sent to another layer or neighbour nodes.Reports of data should be event-triggered rather than raw upload in a fixed period in purpose of saving energy and compute capacity.
+Layer 2 here is edge intelligence layer,it is close to real physical event and uploads worthy infomation.
 
-### Layer 3: Regional Spatio-Temporal State Estimation
 
-**Role.** Estimate hidden regional state and reconstruct continuous spatio-temporal fields.  
-**Inputs -> outputs.** Local fused summaries, trust weights, conflict metrics, dropout masks, and regional topology are converted into posterior state vectors, uncertainty maps, reconstructed fields, event trajectories, and rapid-change indicators.  
-**Techniques and rationale.** A Kalman filter tracks the smooth hidden environmental background, a switching state model or HMM captures transitions between normal and event regimes, and graph signal processing with graph Laplacian regularization reconstructs the spatial field over the sensor or road network. This combination is chosen because it matches the actual structure of the problem rather than maximizing algorithmic complexity. A Kalman filter is a better backbone than a particle filter for routine city-wide background estimation because most environmental fields evolve smoothly and because dropout handling requires cheap recursive prediction with explicit posterior covariance. Event dynamics are then added through a switching state model, which is more efficient than running a fully nonlinear estimator everywhere all the time. For the spatial part, graph signal processing is preferable to assuming only Euclidean smoothness because traffic states, road-side pollution, and many urban dependencies follow corridors, barriers, and network topology. In graph-spectral terms, low-frequency components encode smooth regional trends, whereas high-frequency components capture localized anomalies, sharp gradients, or damaged-node behavior. This layer is also where estimation coverage and missing-node reconstruction become meaningful, because spatial regularization can infer smooth background state even when local observations temporarily disappear.  
-**Assumptions / failure.** Regional fog nodes can buffer incomplete updates; model mismatch can oversmooth plumes or miss corridor effects.
+Assumptions/failure:short-range communication is cheaper than carrier link;Too aggressive local summarization can suppress rare but important events.
 
-### Layer 4: City Analytics and Visualization
+Layer 3: Regional Spatio-Temporal State Estimation
 
-**Role.** Integrate regional posteriors into a city-scale digital profile for operators and planning.  
-**Inputs -> outputs.** Regional posterior maps, event hypotheses, uncertainty surfaces, and historical baselines are turned into city-wide maps with uncertainty overlays, anomaly rankings, regional rapid-change alerts, and sensing-gap diagnostics.  
-**Techniques and rationale.** Bayesian hierarchical integration, residual analysis, and change-point detection are the best fit here. Hierarchical integration is preferable to simple region averaging because different regions report with different uncertainty, trust composition, and sensing density; the city layer should therefore compare posterior distributions, not just point estimates. Residual analysis and change-point detection are preferable to fixed thresholds because urban background conditions are nonstationary across both space and time: a value that is normal near an industrial corridor at one hour may be anomalous in a residential region at another. This layer also preserves uncertainty in the visualization itself, so the system does not turn a weakly supported estimate into a misleadingly crisp map.  
-**Assumptions / failure.** Regional outputs may arrive late or out of order; ignoring posterior uncertainty would cause weakly supported estimates to be treated as hard anomalies.
+Role: Estimate hidden regional state and reconstruct data when node offline.
+Inputs -> outputs: Local fused summaries, trust weights, conflict metrics, dropout masks, and regional topology are converted into posterior state vectors, uncertainty maps, reconstructed fields, event trajectories, and rapid-change indicators.
+Techniques:Using Kalman filter to track the hidden area in the city,and using switching state model to capture transitions of normal and abnormal state of current city environment.The combination can tell the current state of particular area with confidence value.
+GSP,graph signal processing is to fill missing nodes using neighbor consistency. In large city IoT,there will be lots of nodes unavailable temporally or permanally.Gsp can use other neighbour data to rebuild a value,fulfill missing blanket.
+Assumptions/failure:Regional fog nodes can buffer incomplete updates; model mismatch can oversmooth plumes or miss corridor effects.
 
-### Layer 5: Trust, Security, and Communication Control
+Layer 4: City Analytics and Visualization
 
-**Role.** Protect integrity, adapt sensing and routing, and keep the network useful under failures and resource constraints.  
-**Inputs -> outputs.** Conflict statistics, innovation residuals, packet loss, battery state, authentication results, and node behavior history produce trust weights, suspicion flags, duty-cycle updates, reporting thresholds, and bandwidth priorities.  
-**Techniques and rationale.** Trust scoring, cryptographic provenance, CoAP on constrained local links, MQTT between gateways and fog or cloud services, and gateway bridging are the core choices here. Trust scoring is necessary because authentication proves origin but not physical truth; a node can be legitimate yet faulty, biased, or compromised, so trust must be updated from residual history and cross-modal consistency rather than identity alone. CoAP is preferable on constrained local links because end devices need lightweight request-response interaction with minimal overhead, while MQTT is more appropriate above the gateway because regional analytics, alarms, and dashboards benefit from publish-subscribe dissemination to multiple consumers. Using MQTT all the way down would impose unnecessary protocol burden on constrained nodes, while using only CoAP would make many-to-many dissemination and asynchronous analytics less natural. Gateway bridging is therefore the architectural hinge between local autonomy and infrastructure-assisted services.  
-**Assumptions / failure.** Control traffic is lighter than data traffic; an authenticated but biased node remains dangerous if identity is mistaken for correctness.
+Role: Integrate regional-level sensing information and transform it into a city-scale profile for operators to understand and make decisions.
+Inputs -> outputs: Take posterior regional maps and uncertainty surfaces from Layer 3, region-level event hypotheses,topic-based telemetry or alert summaries arriving from gateways and cloud ingestion pipelines as input and turn into city-wide environmental maps with uncertainty overlays, anomaly regions and rapid-change alerts, data trend summaries and cross-region consistency checks and suspicious regions’ feedback.
+Techniques: This layer is mainly doing cloud computing, because the cloud is the best fit for doing storage, analytics, decision support and visualization APIs, and big data is used to turn regional-level estimates into maps reports, and city-wide insights. Then MQTT is used as the city-facing publish/subscribe dissemination mechanism. Regional outputs such as map updates, anomaly candidates, trend summaries, and alerts are published to semantically structured topics, alert services, and analytics pipelines to subscribe independently. And QoS is selected by message importance: periodic telemetry can use QoS 0, while critical alerts should use QoS 1. About GSP, a low-pass graph filtering can be used to distinguish localized anomalies. 
+Assumptions/failure: However, if layer over-smooths regional outputs or relies on stale cloud summaries, it may suppress a localized anomaly and missclassify it as part of the background trend.
+
+Layer 5: Trust, Security, and Communication Control
+
+Role: Cross-cutting supervises and protects system integrity, governs updates and identity, monitors health, and adapts communication/control policy when the network or sensing process becomes unreliable.
+Inputs -> outputs: This layer receives authentication and integrity outcomes, node health and battery state, packet loss and latency indicators, conflict statistics from local fusion, and persistent residual mismatches from regional inference, then output trust weights, suspicion alerts, adaptive reporting thresholds, routing and bandwidth priorities, and safe fallback commands.
+Techniques: At this layer, the key components are authentication and integrity checks, it authenticates nodes and verifies message integrity, enforces secure boot and signed updates. Because authenticated nodes can still be faulty, biased, or compromised, so sensors’ health is also being monitored through logs/watchdogs/dashboards, assign trust based on behavioral consistency, and adapt reporting/routing policies under energy and bandwidth constraints. In addition, a fallback mechanism is designed, when connectivity, confidence, or device health degrades, the system will switch to a safe reduced mode, such as local control, lower sampling, emergency alert only reporting.
+Assumptions/failure: If this layer only relies on authentication, some legit nodes with biased data may remain trusted and continue distorting the system.
 
 ## 3. Key Inter-Layer Connections
 
