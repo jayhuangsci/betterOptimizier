@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prompt Optimizer"
+  short_description: "Rewrite, compare, and score prompts in their original language"
+  default_prompt: "Use $optimize-prompt to turn my draft into a prompt I can paste into a new chat."
